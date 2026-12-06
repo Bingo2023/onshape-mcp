@@ -5,10 +5,9 @@ import asyncio
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional
 
-from .fs import evaluate
-from .printing import PRINT_ARGS, bodies_query, estimate_from, part_data_script, size_of
+from .printing import PRINT_ARGS, estimate_from, part_data, part_data_script, size_of
 from .registry import DW, PS, PS_REQ, dwe, feature_id_of, feature_status, ids, register, string
 from .studio import strip_node_ids
 
@@ -55,12 +54,14 @@ async def export_part_stl(ctx, a):
 STL_CONCURRENCY = 3
 
 
-async def _export_each(ctx, a, folder: Path) -> Tuple[List[str], List[Dict[str, Any]]]:
-    """Download every (selected) part as its own STL; returns the file notes and parts."""
+async def _export_each(ctx, a, folder: Path, parts: Optional[List[Dict[str, Any]]] = None):
+    """Download every (selected) part as its own STL, named after the part; returns the
+    file notes. ``parts`` ({partId, name}) saves reading the part list again."""
     d, w, e = dwe(a)
-    parts = await ctx.partstudio.get_parts(d, w, e)
-    if a.get("partIds"):
-        parts = [p for p in parts if p.get("partId") in a["partIds"]]
+    if parts is None:
+        parts = await ctx.partstudio.get_parts(d, w, e)
+        if a.get("partIds"):
+            parts = [p for p in parts if p.get("partId") in a["partIds"]]
     if not parts:
         raise ValueError("No parts to export")
     used: Dict[str, int] = {}
@@ -79,7 +80,7 @@ async def _export_each(ctx, a, folder: Path) -> Tuple[List[str], List[Dict[str, 
         return f"{path.name} ({size / 1024:.0f} KB)"
 
     written = await asyncio.gather(*(one(p, path) for p, path in zip(parts, paths)))
-    return list(written), parts
+    return list(written)
 
 
 @register(
@@ -90,7 +91,7 @@ async def _export_each(ctx, a, folder: Path) -> Tuple[List[str], List[Dict[str, 
     PS_REQ + ["outputFolder"],
 )
 async def export_all_parts_stl(ctx, a):
-    written, _ = await _export_each(ctx, a, Path(a["outputFolder"]))
+    written = await _export_each(ctx, a, Path(a["outputFolder"]))
     return f"Saved {len(written)} STL file(s) to {a['outputFolder']}:\n" + "\n".join(
         f"- {n}" for n in written
     )
@@ -270,10 +271,10 @@ async def copy_features(ctx, a):
 )
 async def export_print_kit(ctx, a):
     folder = Path(a["outputFolder"])
-    written, parts = await _export_each(ctx, a, folder)
-    names = {p.get("partId"): p.get("name") for p in parts}
-    query = bodies_query([p["partId"] for p in parts])
-    data = await evaluate(ctx, *dwe(a), part_data_script(query)) or []
+    # one evaluation gives sizes, volumes and names, so no separate part list is read
+    data, names = await part_data(ctx, a, part_data_script)
+    parts = [{"partId": p["id"], "name": names.get(p["id"])} for p in data]
+    written = await _export_each(ctx, a, folder, parts)
     material = a["material"]
     lines = [f"Print kit - {material}, {a['infill']:g}% infill, {a['wall']:g} mm shells", ""]
     total = 0.0

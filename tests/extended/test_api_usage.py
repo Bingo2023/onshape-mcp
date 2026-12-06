@@ -207,3 +207,16 @@ async def test_rate_limit_gives_a_readable_error(onshape_client, mock_httpx_clie
     )
     text = await run_tool("check_part_studio_errors", ctx, PS_ARGS)
     assert "rate limit reached" in text and "about 7.0 h" in text
+
+
+async def test_print_kit_reads_parts_with_one_evaluation(ctx, tmp_path):
+    ctx.featurescript.evaluate = AsyncMock(
+        return_value={"result": fs_value({"data": [PART], "names": {"JHD": "Drawer"}})}
+    )
+    ctx.partstudio.get_parts = AsyncMock()
+    ctx.client.get_bytes = AsyncMock(return_value=b"solid")
+    text = await run_tool("export_print_kit", ctx, {**PS_ARGS, "outputFolder": str(tmp_path)})
+    assert "Saved 1 STL file(s)" in text
+    assert (tmp_path / "Drawer.stl").read_bytes() == b"solid"
+    assert "Drawer: 10.0 x 20.0 x 30.0 mm" in (tmp_path / "summary.txt").read_text()
+    ctx.partstudio.get_parts.assert_not_awaited()

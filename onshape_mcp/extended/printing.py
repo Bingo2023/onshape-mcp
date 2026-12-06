@@ -80,7 +80,7 @@ def with_names(script: str, query: str) -> str:
     )
 
 
-async def _part_data(ctx, a, script_fn) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
+async def part_data(ctx, a, script_fn) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
     d, w, e = dwe(a)
     query = bodies_query(a.get("partIds"))
     try:
@@ -116,7 +116,7 @@ PARTS_ARG = {"partIds": ids("Part IDs (default: all solid parts)")}
     PS_REQ,
 )
 async def get_part_dimensions(ctx, a):
-    data, names = await _part_data(ctx, a, part_data_script)
+    data, names = await part_data(ctx, a, part_data_script)
     lines = [f"{len(data)} part(s), sizes in mm (X x Y x Z):"]
     for p in sorted(data, key=lambda p: -p["volume"]):
         sx, sy, sz = size_of(p)
@@ -141,7 +141,7 @@ async def get_part_dimensions(ctx, a):
     PS_REQ,
 )
 async def get_part_volumes(ctx, a):
-    data, names = await _part_data(ctx, a, part_data_script)
+    data, names = await part_data(ctx, a, part_data_script)
     density, fill = a.get("density", 1.24), a.get("fill", 1.0)
     total_v = total_m = 0.0
     lines = ["Part volumes:"]
@@ -182,7 +182,7 @@ def topology_script(query: str) -> str:
     PS_REQ,
 )
 async def get_topology_summary(ctx, a):
-    data, names = await _part_data(ctx, a, topology_script)
+    data, names = await part_data(ctx, a, topology_script)
     lines = ["Topology:"]
     for p in data:
         kinds = ", ".join(f"{v} {k}" for k, v in sorted((p.get("kinds") or {}).items()))
@@ -218,7 +218,7 @@ def bed_fit(size: List[float], bed: List[float]) -> Optional[Tuple[float, float,
     PS_REQ,
 )
 async def check_print_bed_fit(ctx, a):
-    data, names = await _part_data(ctx, a, part_data_script)
+    data, names = await part_data(ctx, a, part_data_script)
     bed = [a.get("bedX", 220), a.get("bedY", 220), a.get("bedZ", 250)]
     lines = [f"Build volume {bed[0]:g} x {bed[1]:g} x {bed[2]:g} mm:"]
     for p in data:
@@ -274,7 +274,7 @@ def orientation_report(part: Dict[str, Any], down: Tuple[int, int, int], max_ang
     PS_REQ,
 )
 async def check_overhangs(ctx, a):
-    data, names = await _part_data(ctx, a, faces_data_script)
+    data, names = await part_data(ctx, a, faces_data_script)
     angle = a.get("maxAngle", 45)
     lines = [f"Overhangs beyond {angle:g}° (Z up):"]
     for p in data:
@@ -301,7 +301,7 @@ async def check_overhangs(ctx, a):
     PS_REQ,
 )
 async def suggest_print_orientation(ctx, a):
-    data, names = await _part_data(ctx, a, faces_data_script)
+    data, names = await part_data(ctx, a, faces_data_script)
     angle = a.get("maxAngle", 45)
     lines = ["Print orientation (resting side = face direction pointing to the bed):"]
     for p in data:
@@ -367,7 +367,7 @@ def estimate_from(a: Dict[str, Any], volume_mm3: float, area_mm2: float):
     PS_REQ,
 )
 async def estimate_print_material(ctx, a):
-    data, names = await _part_data(ctx, a, part_data_script)
+    data, names = await part_data(ctx, a, part_data_script)
     tg = tm = tc = 0.0
     lines = [f"{a['material']}, {a['infill']:g}% infill, {a['wall']:g} mm shells:"]
     for p in data:
@@ -405,7 +405,7 @@ def thickness_script(query: str) -> str:
     PS_REQ,
 )
 async def check_wall_thickness(ctx, a):
-    data, names = await _part_data(ctx, a, thickness_script)
+    data, names = await part_data(ctx, a, thickness_script)
     limit = a.get("minThickness", 1.2)
     by_body: Dict[str, List[Dict[str, Any]]] = {}
     for r in data:
@@ -457,7 +457,7 @@ def small_features_script(query: str, min_edge: float, min_area: float) -> str:
 )
 async def check_small_features(ctx, a):
     min_edge, min_area = float(a.get("minEdge", 0.4)), float(a.get("minArea", 0.2))
-    data, names = await _part_data(ctx, a, lambda q: small_features_script(q, min_edge, min_area))
+    data, names = await part_data(ctx, a, lambda q: small_features_script(q, min_edge, min_area))
     lines = [f"Edges < {min_edge:g} mm, faces < {min_area:g} mm²:"]
     for p in data:
         if not p["edges"] and not p["faces"]:
@@ -507,7 +507,7 @@ async def _pairs(ctx, a):
     ids_ = a.get("partIds")
     if ids_ and len(ids_) < 2:
         raise ValueError("Give at least two part IDs")
-    data, names = await _part_data(ctx, a, pairs_script)
+    data, names = await part_data(ctx, a, pairs_script)
     return data, names
 
 
@@ -711,7 +711,7 @@ async def find_edges(ctx, a):
     PS_REQ,
 )
 async def find_faces(ctx, a):
-    data, names = await _part_data(ctx, a, faces_data_script)
+    data, names = await part_data(ctx, a, faces_data_script)
     want = DOWNS.get(a.get("normal") or "")
     out = []
     for p in data:
@@ -800,7 +800,7 @@ def stability(
     PS_REQ,
 )
 async def check_stability(ctx, a):
-    data, _ = await _part_data(ctx, a, part_data_script)
+    data, _ = await part_data(ctx, a, part_data_script)
     r = stability(
         data, a.get("density", 1.24), a.get("fill", 0.4), a.get("loadKg", 0), a.get("loadAt")
     )
